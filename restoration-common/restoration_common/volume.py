@@ -48,8 +48,9 @@ def read_mask(path, image, original_affine, radius):
     if radius:
         if spatial_units(image) != "mm":
             raise ValueError("--mask-dilate-mm requires explicit mm units")
-        spacing = nib.affines.voxel_sizes(affine_mm(image))
-        binary |= distance_transform_edt(~binary, sampling=spacing) <= radius
+        if not binary.all():
+            spacing = nib.affines.voxel_sizes(affine_mm(image))
+            binary |= distance_transform_edt(~binary, sampling=spacing) <= radius
     return binary
 
 
@@ -58,7 +59,10 @@ def write_masked(mask, image, result, output):
     binary = resample_from_to(mask_image, (result.shape, result.affine), order=0).get_fdata() > 0
     masked = np.where(binary, result.get_fdata(dtype=np.float32), np.float32(0))
     masked_path = output.with_name(output.name.removesuffix(".nii.gz") + "_masked.nii.gz")
-    for values, path in ((binary.astype(np.uint8), output.parent / "output_mask.nii.gz"), (masked, masked_path)):
+    for values, path in (
+        (binary.astype(np.uint8), output.parent / "output_mask.nii.gz"),
+        (masked, masked_path),
+    ):
         obj = nib.Nifti1Image(values, None, result.header.copy())
         obj.set_data_dtype(values.dtype)
         obj.header.set_slope_inter(1, 0)
