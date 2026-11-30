@@ -38,6 +38,7 @@ def main(args=None):
     parser.add_argument("--n-patches", type=int, default=1000000)
     parser.add_argument("--patch-sampling", type=str, default="gradient")
     parser.add_argument("--suffix", type=str, default="_eclare")
+    parser.add_argument("--output-gzip", action="store_true", help="Use .nii.gz also for uncompressed NIfTI inputs.")
     parser.add_argument("--relative-slice-thickness", type=float, default=None)
     parser.add_argument("--relative-slice-profile-type", type=str, default="gaussian")
     parser.add_argument("--relative-slice-profile-fpath", type=Path, default=None)
@@ -51,7 +52,9 @@ def main(args=None):
 
     in_fpath = Path(args.in_fpath).resolve()
     subj_id = in_fpath.name.split(".nii")[0]
-    out_fname = in_fpath.name.replace(".nii", f"{args.suffix}.nii")
+    extension = ".nii.gz" if in_fpath.name.endswith(".nii.gz") else in_fpath.suffix
+    output_extension = ".nii.gz" if args.output_gzip else extension
+    out_fname = f"{in_fpath.name.removesuffix(extension)}{args.suffix}{output_extension}"
 
     out_dir = Path(args.out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -127,3 +130,7 @@ def main(args=None):
             f"{text_div} END PREDICTION {text_div}"
         )
     )
+
+
+if __name__ == "__main__":
+    main()

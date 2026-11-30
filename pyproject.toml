@@ -7,7 +7,7 @@ include = ["eclare", "eclare.*"]
 
 [project]
 name = "eclare"
-version = "1.0.1+mp.2"
+version = "1.0.1+mp.3"
 description = "ECLARE: Efficient cross-planar learning for anisotropic resolution enhancement"
 authors = [
   { name="Samuel W. Remedios", email="sam.remedios@gmail.com" }
@@ -22,6 +22,8 @@ classifiers = [
 keywords = ["super-resolution", "anisotropic", "volumetric image"]
 requires-python = ">= 3.10"
 dependencies = [
+    "mri-restoration-common @ git+https://github.com/MauricePasternak/ECLARE.git@788bd5fe0bb3c17bf544df15ddc0590482cce057#subdirectory=restoration-common",
+    "typer>=0.27,<1",
     "nibabel",
     "numpy",
     "scipy==1.11.4; python_version < '3.13'",
@@ -35,6 +37,7 @@ dependencies = [
 ]
 
 [project.scripts]
+eclare-sr = "eclare.cli:app"
 run-eclare = "eclare.main:main"
 
 [project.urls]
@@ -43,7 +46,7 @@ run-eclare = "eclare.main:main"
 
 [tool.uv]
 environments = ["sys_platform == 'linux' and platform_machine == 'x86_64' and python_version == '3.14'"]
-constraint-dependencies = ["nibabel==5.4.2", "numpy==2.5.3", "torch==2.14.1+cu132"]
+constraint-dependencies = ["nibabel==5.4.2", "numpy==2.5.3", "torch==2.14.1+cu132", "typer==0.27.3"]
 
 [tool.uv.sources]
 torch = { index = "pytorch-cu132" }

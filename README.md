@@ -12,13 +12,17 @@ From the checkout on Linux x86-64, install the fork into its own `.venv` with
 [uv](https://docs.astral.sh/uv/):
 
 ```sh
-uv sync --locked --python 3.14
-CUDA_VISIBLE_DEVICES='' uv run --locked run-eclare --help
+uv sync --locked
+uv run --locked eclare-sr --help
+uv run --locked eclare-sr -i T2w.nii.gz -o new-t2w --dry-run
 ```
 
 The lock uses PyTorch 2.14.1 (CUDA 13.2 build), NumPy 2.5.3 and SciPy 1.18.1.
-The checkout is installed editable. Changes here do not change an existing
-dotfiles `eclare-sr` installation.
+The same `eclare-sr` Typer command is installed when this fork is added to a
+shared environment. Remove `--dry-run` to use CUDA. Output directories must be
+new. ECLARE needs no external weights. Use `--output-mask` for a native-grid
+mask applied after reconstruction. The original `run-eclare` interface below
+remains available for advanced backend options.
 
 Training reuses radifox sampling grids across matching patches and reads the
 loss scalar when the progress bar refreshes. The default training budget is
