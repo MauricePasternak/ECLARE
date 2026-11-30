@@ -2,6 +2,9 @@
 requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
+[tool.setuptools.packages.find]
+include = ["eclare", "eclare.*"]
+
 [project]
 name = "eclare"
 version = "1.0.1+mp.2"
