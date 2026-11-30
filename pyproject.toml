@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "eclare"
-version = "1.0.1"
+version = "1.0.1+mp.2"
 description = "ECLARE: Efficient cross-planar learning for anisotropic resolution enhancement"
 authors = [
   { name="Samuel W. Remedios", email="sam.remedios@gmail.com" }
@@ -21,7 +21,8 @@ requires-python = ">= 3.10"
 dependencies = [
     "nibabel",
     "numpy",
-    "scipy==1.11.4",
+    "scipy==1.11.4; python_version < '3.13'",
+    "scipy==1.18.1; python_version >= '3.13'",
     "torch>=2.5",
     "tqdm",
     "radifox-utils==1.0.3",
@@ -34,4 +35,17 @@ dependencies = [
 run-eclare = "eclare.main:main"
 
 [project.urls]
-"Source" = "https://github.com/sremedios/ECLARE"
+"Source" = "https://github.com/MauricePasternak/ECLARE"
+"Upstream" = "https://github.com/sremedios/ECLARE"
+
+[tool.uv]
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64' and python_version == '3.14'"]
+constraint-dependencies = ["nibabel==5.4.2", "numpy==2.5.3", "torch==2.14.1+cu132"]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu132" }
+
+[[tool.uv.index]]
+name = "pytorch-cu132"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true

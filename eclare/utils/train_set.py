@@ -5,12 +5,12 @@ from math import ceil
 import random
 
 import torch.nn.functional as F
-from radifox.utils.resize.pytorch import resize
 
 from .augmentations import augment_3d_image
 from .patch_ops import get_patch_edge, get_patch_center, get_random_centers
 from .pad import target_pad
 from .parse_image_file import lr_axis_to_z, normalize
+from .resize import TrainingResize
 from .timer import timer_context
 from .blur_kernel_ops import calc_extended_patch_size
 
@@ -107,6 +107,7 @@ class TrainSet(Dataset):
         self.patch_size = patch_size
         self.blur_kernel = blur_kernel
         self.slice_separation = slice_separation
+        self.patch_resize = TrainingResize()
         self.n_patches = n_patches
         self.patch_sampling = patch_sampling
 
@@ -175,7 +176,7 @@ class TrainSet(Dataset):
         patch_blur = patch_blur[self.ext_patch_crop]
 
         # Downsample patch blur
-        patch_lr = resize(patch_blur, (self.slice_separation, 1), order=3)
+        patch_lr = self.patch_resize(patch_blur, (self.slice_separation, 1), order=3)
 
         patch_hr = patch_hr.squeeze(0)
         patch_lr = patch_lr.squeeze(0)

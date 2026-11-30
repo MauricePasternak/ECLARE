@@ -6,18 +6,34 @@ The journal manuscript is currently in preparation; the link will be provided so
 
 NOTE: ECLARE was developed on top of refactors and improvements to [SMORE](https://gitlab.com/iacl/smore.git) and as such the SASHIMI 2023 paper points to that URL. However the code and developers are the same.
 
-## Quick start
-We recommend starting from a fresh Python 3.10 installation. If you use Anaconda or Miniconda, you can do:
+## Quick start (fork)
 
-```conda create -n eclare python=3.10```
+From the checkout on Linux x86-64, install the fork into its own `.venv` with
+[uv](https://docs.astral.sh/uv/):
 
-Although this code may work on version of Python >3.10, it has not been tested so results may vary on such software versions. 
+```sh
+uv sync --locked --python 3.14
+CUDA_VISIBLE_DEVICES='' uv run --locked run-eclare --help
+```
 
-Run `pip install eclare`
+The lock uses PyTorch 2.14.1 (CUDA 13.2 build), NumPy 2.5.3 and SciPy 1.18.1.
+The checkout is installed editable. Changes here do not change an existing
+dotfiles `eclare-sr` installation.
+
+Training reuses radifox sampling grids across matching patches and reads the
+loss scalar when the progress bar refreshes. The default training budget is
+still one million patches at batch size 128. To run the synthetic regression
+tests on CPU:
+
+```sh
+CUDA_VISIBLE_DEVICES='' OMP_NUM_THREADS=1 uv run --locked python -m unittest discover -s tests
+```
 
 To super-resolve an input, run:
 
-```run-eclare --in-fpath ${INPUT_FPATH} --out-dir ${OUTPUT_DIR} --gpu-id ${GPU_ID}```
+```sh
+uv run --locked run-eclare --in-fpath "${INPUT_FPATH}" --out-dir "${OUTPUT_DIR}" --gpu-id "${GPU_ID}"
+```
 
 This will produce a file ending in `{YOUR_INPUT_FILENAME}_eclare.nii.gz` in `OUTPUT_DIR` and will use the GPU you specify.
 
@@ -27,7 +43,7 @@ We also support additional arguments:
 
 where each argument in `[]` is optional and may be omitted.
 - If you have a good guess of your data's slice thickness, you can specify `--relative-slice-thickness` and provide a number relative to the in-plane. So if in-plane is, say, 0.125mm and you think through-plane is 0.25mm, then you would give `--relative-slice-thickness 2`. This models the relative slice profile as a Gaussian kernel, but slice separation is still read from the header. Therefore, setting this parameter indirectly specifies slice gap as well. 
-- The default GPU ID is `0`. 
+- Pass `--gpu-id 0` to use the first visible CUDA device.
 - You can change the suffix to be `-SR` to produce `[...]-SR.nii.gz`, etc., based on your needs. You specify the delimiter.
 - If you know the form of your slice selection profile as a `.npy` array, you can also specify it with `--relative-slice-profile-fpath`. 
 

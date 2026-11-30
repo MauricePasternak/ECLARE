@@ -5,9 +5,10 @@ Adapted from https://github.com/JiahuiYu/wdsr_ntire2018/blob/master/wdsr_b.py
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from radifox.utils.resize.pytorch import resize
 from math import ceil
 import numpy as np
+
+from ..utils.resize import TrainingResize
 
 
 def pixel_shuffle(x, scale):
@@ -69,6 +70,8 @@ class WDSR(nn.Module):
         )
 
         self.tail = Upsample(num_channels, ceil(self.scale), kernel_size)
+        self.skip_resize = TrainingResize()
+        self.tail_resize = TrainingResize()
 
     def calc_out_patch_size(self, input_patch_size):
         x = torch.rand([1, 1] + input_patch_size).float()
@@ -80,7 +83,7 @@ class WDSR(nn.Module):
 
     def forward(self, x):
         # Interpolate the input to create a skip
-        s = resize(x, (1 / self.scale, 1), order=self.order)
+        s = self.skip_resize(x, (1 / self.scale, 1), order=self.order)
 
         # Process in LR space
         x = self.head(x)
@@ -88,7 +91,7 @@ class WDSR(nn.Module):
         # Pixel shuffle to ceil(scale)
         x = self.tail(x)
         # Interpolate down to target shape
-        x = resize(x, (ceil(self.scale) / self.scale, 1), order=self.order)
+        x = self.tail_resize(x, (ceil(self.scale) / self.scale, 1), order=self.order)
 
         # Track the residual
         r = x.clone()

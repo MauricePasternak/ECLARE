@@ -133,7 +133,7 @@ def run_eclare(
         scheduler.step()
 
         # Update progress bar
-        pbar.update({"loss": loss})
+        pbar.update({"loss": loss}, n=patches_lr.shape[0])
 
     pbar.close()
 
