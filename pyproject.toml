@@ -37,7 +37,7 @@ dependencies = [
 ]
 
 [project.scripts]
-eclare-sr = "eclare.cli:app"
+eclare = "eclare.cli:app"
 run-eclare = "eclare.main:main"
 
 [project.urls]
