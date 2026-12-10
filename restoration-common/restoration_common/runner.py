@@ -5,34 +5,43 @@ import os
 import shlex
 import subprocess
 import sys
+import tempfile
+from pathlib import Path
 
 import nibabel as nib
 import numpy as np
 import typer
 
 from .grid import affine_mm, grid_mismatch
-from .volume import load_volume, read_mask, stage_input, write_masked
+from .volume import load_volume, masked_output_paths, read_mask, stage_input, write_masked
 
 
 def restore(
     input_path,
-    output_dir,
+    output_path,
     *,
-    suffix,
     expected_grid,
     backend,
     gpu_id,
     threads,
+    sidecar_outputs=(),
     output_mask=None,
     mask_dilate_mm=0,
     dry_run=False,
 ):
-    """backend(input, output) returns [module, *args]; expected_grid(image) returns shape and mm affine."""
+    """Run a backend for one input and write its verified result to an exact NIfTI path."""
     try:
         source = input_path.expanduser().resolve()
-        destination = output_dir.expanduser().absolute()
+        destination = output_path.expanduser().absolute()
         if destination.exists() or destination.is_symlink():
-            raise ValueError(f"Choose a new output directory: {destination}")
+            raise ValueError(f"Choose a new output file: {destination}")
+        if not destination.name.endswith((".nii", ".nii.gz")):
+            raise ValueError(f"Expected an output .nii or .nii.gz file: {destination}")
+        sidecars = tuple(Path(path).expanduser().absolute() for path in sidecar_outputs)
+        if any(path.parent != destination.parent for path in sidecars):
+            raise ValueError("Additional output files must be beside the requested NIfTI")
+        if len({destination, *sidecars}) != 1 + len(sidecars):
+            raise ValueError("Output paths must be distinct")
         if (
             not math.isfinite(mask_dilate_mm)
             or mask_dilate_mm < 0
@@ -42,28 +51,39 @@ def restore(
         image, affine = load_volume(source, input_volume=True)
         original_affine = affine_mm(image)
         staged = not np.array_equal(original_affine, affine)
-        stem = source.name.removesuffix(".gz").removesuffix(".nii")
-        backend_input = source
         if staged:
             image.set_sform(affine, code=int(image.header["sform_code"]))
-            backend_input = destination / f"{stem}.nii.gz"
-            print(f"Using scanner qform; temporary backend input: {backend_input}", flush=True)
+            print("Scanner qform differs; the backend input will be staged beside the output.", flush=True)
         grid = expected_grid(image)
         mask = (
             read_mask(output_mask, image, original_affine, mask_dilate_mm)
             if output_mask is not None
             else None
         )
-        output = destination / f"{stem}_{suffix}.nii.gz"
-        args = backend(backend_input, output)
-        command = [sys.executable, "-I", "-B", "-m", "restoration_common.worker", *map(str, args)]
-        print(f"Output: {output}\nCUDA device: {gpu_id}\n{shlex.join(command)}", flush=True)
+        mask_sidecars = masked_output_paths(destination) if mask is not None else ()
+        planned_outputs = (destination, *sidecars, *mask_sidecars)
+        if len(set(planned_outputs)) != len(planned_outputs):
+            raise ValueError("Output paths must be distinct")
+        for path in planned_outputs:
+            if path.exists() or path.is_symlink():
+                raise ValueError(f"Output already exists: {path}")
+        preflight_args = backend(source, destination)
+        preflight_command = [
+            sys.executable,
+            "-I",
+            "-B",
+            "-m",
+            "restoration_common.worker",
+            *map(str, preflight_args),
+        ]
+        print(f"Output: {destination}\nCUDA device: {gpu_id}", flush=True)
         if mask is not None:
             print(
                 f"Post-restoration mask: {output_mask}; dilation {mask_dilate_mm:g} mm; raw output retained.",
                 flush=True,
             )
         if dry_run:
+            print(shlex.join(preflight_command), flush=True)
             return
 
         import torch
@@ -86,24 +106,51 @@ def restore(
         ):
             env[key] = str(threads)
         env.update(TORCH_FORCE_WEIGHTS_ONLY_LOAD="1", MPLBACKEND="Agg", PYTHONDONTWRITEBYTECODE="1")
-        destination.mkdir(parents=True, exist_ok=False)
-        try:
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=f".{destination.name}.", dir=destination.parent) as scratch:
+            scratch_dir = Path(scratch)
+            staged_output = scratch_dir / destination.name
+            backend_input = source
             if staged:
+                backend_input = scratch_dir / "input.nii.gz"
                 stage_input(image, backend_input)
+            args = backend(backend_input, staged_output)
+            command = [
+                sys.executable,
+                "-I",
+                "-B",
+                "-m",
+                "restoration_common.worker",
+                *map(str, args),
+            ]
+            print(shlex.join(command), flush=True)
             status = subprocess.run(command, env=env, check=False).returncode
-        finally:
-            if staged:
-                backend_input.unlink(missing_ok=True)
-        if status:
-            typer.echo(f"Restoration failed; partial outputs retained in {destination}", err=True)
-            raise typer.Exit(status if status > 0 else 128 - status)
-        result, result_affine = load_volume(output)
-        mismatch = grid_mismatch(grid, (result.shape, result_affine))
-        if mismatch:
-            raise ValueError(f"Unexpected restoration output grid: {mismatch}")
-        if mask is not None:
-            write_masked(mask, image, result, output)
-        print(f"Done: {output}", flush=True)
+            if status:
+                typer.echo(
+                    f"Restoration failed (exit {status}); staged outputs discarded.",
+                    err=True,
+                )
+                raise typer.Exit(status if status > 0 else 128 - status)
+            result, result_affine = load_volume(staged_output)
+            mismatch = grid_mismatch(grid, (result.shape, result_affine))
+            if mismatch:
+                raise ValueError(f"Unexpected restoration output grid: {mismatch}")
+            if mask is not None:
+                write_masked(mask, image, result, staged_output)
+            staged_outputs = [(scratch_dir / path.name, path) for path in planned_outputs]
+            for temporary, final in staged_outputs:
+                if not temporary.is_file():
+                    raise ValueError(f"Expected output was not produced: {temporary}")
+            published = []
+            try:
+                for temporary, final in staged_outputs:
+                    os.link(temporary, final)
+                    published.append(final)
+            except OSError:
+                for final in published:
+                    final.unlink(missing_ok=True)
+                raise
+        print(f"Done: {destination}", flush=True)
     except (ValueError, OSError, EOFError, nib.filebasedimages.ImageFileError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error

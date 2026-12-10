@@ -32,7 +32,8 @@ def main(args=None):
     parser = argparse.ArgumentParser()
 
     parser.add_argument("--in-fpath", type=str, required=True)
-    parser.add_argument("--out-dir", type=str, required=True)
+    parser.add_argument("--out-dir", type=str)
+    parser.add_argument("--out-fpath", type=Path)
     parser.add_argument("--inplane-acq-res", type=float, nargs=2, default=None)
     parser.add_argument("--batch-size", type=int, default=128)
     parser.add_argument("--n-patches", type=int, default=1000000)
@@ -50,15 +51,25 @@ def main(args=None):
     device = parse_device(args.gpu_id)
     inplane_acq_res = args.inplane_acq_res
 
+    if (args.out_dir is None) == (args.out_fpath is None):
+        parser.error("specify exactly one of --out-dir or --out-fpath")
+
     in_fpath = Path(args.in_fpath).resolve()
     subj_id = in_fpath.name.split(".nii")[0]
     extension = ".nii.gz" if in_fpath.name.endswith(".nii.gz") else in_fpath.suffix
-    output_extension = ".nii.gz" if args.output_gzip else extension
-    out_fname = f"{in_fpath.name.removesuffix(extension)}{args.suffix}{output_extension}"
-
-    out_dir = Path(args.out_dir).resolve()
+    if args.out_fpath is not None:
+        eclare_out_fpath = args.out_fpath.expanduser().absolute()
+        if not eclare_out_fpath.name.endswith((".nii", ".nii.gz")):
+            parser.error("--out-fpath must end in .nii or .nii.gz")
+        out_dir = eclare_out_fpath.parent
+        output_stem = eclare_out_fpath.name.removesuffix(".nii.gz").removesuffix(".nii")
+    else:
+        output_extension = ".nii.gz" if args.output_gzip else extension
+        out_fname = f"{in_fpath.name.removesuffix(extension)}{args.suffix}{output_extension}"
+        out_dir = Path(args.out_dir).resolve()
+        eclare_out_fpath = out_dir / out_fname
+        output_stem = subj_id
     out_dir.mkdir(parents=True, exist_ok=True)
-    eclare_out_fpath = out_dir / out_fname
 
     with timer_context("Parsing image file...", verbose=False):
         image, slice_separation, scales, lr_axis, header, affine, orig_min, orig_max = (
@@ -69,8 +80,8 @@ def main(args=None):
 
     # ========== ESPRESO ==========
     if args.relative_slice_thickness is None:
-        espreso_psf_fpath = out_dir / f"{subj_id}_espreso_psf.npy"
-        espreso_psf_plot_fpath = out_dir / f"{subj_id}_espreso_psf_plot.png"
+        espreso_psf_fpath = out_dir / f"{output_stem}_espreso_psf.npy"
+        espreso_psf_plot_fpath = out_dir / f"{output_stem}_espreso_psf_plot.png"
 
         g, espreso_elapsed_time = run_espreso(
             slice_separation,

@@ -115,7 +115,7 @@ class TrainSet(Dataset):
             self.blur_kernel, self.patch_size
         )
         self.patch_size = ext_patch_size
-        self.ext_patch_crop = [slice(None, None), slice(None, None), *ext_patch_crop]
+        self.ext_patch_crop = (slice(None, None), slice(None, None), *ext_patch_crop)
         self.n_patches = n_patches
 
         with timer_context(

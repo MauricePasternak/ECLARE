@@ -32,6 +32,19 @@ def stage_input(image, path):
     nib.save(staged, path)
 
 
+def nifti_stem(path):
+    name = path.name
+    return name.removesuffix(".nii.gz").removesuffix(".nii")
+
+
+def masked_output_paths(output):
+    stem = nifti_stem(output)
+    return (
+        output.with_name(f"{stem}_mask.nii.gz"),
+        output.with_name(f"{stem}_masked.nii.gz"),
+    )
+
+
 def read_mask(path, image, original_affine, radius):
     mask, affine = load_spatial_image(path.expanduser(), prefer_scanner_qform=True)
     if mask.get_data_dtype().kind not in "biuf":
@@ -58,9 +71,9 @@ def write_masked(mask, image, result, output):
     mask_image = nib.Nifti1Image(mask.astype(np.uint8), image.affine)
     binary = resample_from_to(mask_image, (result.shape, result.affine), order=0).get_fdata() > 0
     masked = np.where(binary, result.get_fdata(dtype=np.float32), np.float32(0))
-    masked_path = output.with_name(output.name.removesuffix(".nii.gz") + "_masked.nii.gz")
+    mask_path, masked_path = masked_output_paths(output)
     for values, path in (
-        (binary.astype(np.uint8), output.parent / "output_mask.nii.gz"),
+        (binary.astype(np.uint8), mask_path),
         (masked, masked_path),
     ):
         obj = nib.Nifti1Image(values, None, result.header.copy())

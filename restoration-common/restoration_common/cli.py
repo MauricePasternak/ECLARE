@@ -21,8 +21,14 @@ Input = Annotated[
         "--input", "-i", help="Finite, nonconstant scalar 3D NIfTI.", rich_help_panel="Input / output"
     ),
 ]
-Output = Annotated[
-    Path, typer.Option("--output-dir", "-o", help="New output directory.", rich_help_panel="Input / output")
+OutputFile = Annotated[
+    Path,
+    typer.Option(
+        "--output",
+        "-o",
+        help="New output NIfTI file (.nii or .nii.gz).",
+        rich_help_panel="Input / output",
+    ),
 ]
 Batch = Annotated[
     int,
@@ -49,7 +55,7 @@ Mask = Annotated[
     Path | None,
     typer.Option(
         "--output-mask",
-        help="Binary input-grid mask applied after restoration.",
+        help="Apply a binary input-grid mask; writes *_mask and *_masked NIfTIs beside the output.",
         rich_help_panel="Masking (opt-in)",
     ),
 ]

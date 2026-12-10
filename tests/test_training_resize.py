@@ -1,5 +1,6 @@
 import pickle
 import unittest
+import warnings
 from unittest.mock import patch
 
 import numpy as np
@@ -22,7 +23,12 @@ class TrainingResizeTest(unittest.TestCase):
         volume = np.arange(17 * 13 * 3, dtype=np.float32).reshape(17, 13, 3)
         dataset = TrainSet(volume, lr_axis=2, verbose=False)
         dataset.init_eclare((8, 6), torch.ones(1, 1, 1, 1), 1.7, 3, patch_sampling="uniform")
-        with count_grid_builds() as builds:
+        with warnings.catch_warnings(), count_grid_builds() as builds:
+            warnings.filterwarnings(
+                "error",
+                message="Using a non-tuple sequence for multidimensional indexing",
+                category=UserWarning,
+            )
             samples = [dataset[i] for i in range(len(dataset))]
         self.assertEqual(builds.call_count, 1)
         for low, high in samples:
